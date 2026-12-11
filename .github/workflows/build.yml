@@ -1,0 +1,52 @@
+name: Build vi_radio.asi
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Check the compiler is the pinned one
+        shell: pwsh
+        run: |
+          $pinned = (Select-String -Path asi/rust-toolchain.toml -Pattern '^channel = "(.+)"').Matches[0].Groups[1].Value
+          if ($pinned -ne "1.100.1") { Write-Error "asi/rust-toolchain.toml pins $pinned"; exit 1 }
+          rustc --version
+
+      - name: Build
+        working-directory: asi
+        run: cargo build --release --locked
+
+      - name: Test
+        working-directory: asi
+        run: cargo test --release --locked
+
+      - name: Check the DLL loads
+        shell: pwsh
+        run: |
+          Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern System.IntPtr LoadLibraryW(string path);'
+          $p = (Resolve-Path asi/target/release/vi_radio.dll).Path
+          if ([W.K]::LoadLibraryW($p) -eq [System.IntPtr]::Zero) {
+            Write-Error "vi_radio.dll does not load (error $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error()))"; exit 1
+          }
+          "vi_radio.dll loads"
+
+      - name: Name the file
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item asi/target/release/vi_radio.dll dist/vi_radio.asi
+          (Get-FileHash dist/vi_radio.asi -Algorithm SHA256).Hash.ToLower() + "  vi_radio.asi" | Set-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vi_radio-asi
+          path: dist/*
