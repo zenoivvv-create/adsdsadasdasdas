@@ -6,10 +6,6 @@
 //! whose volume is lowered and whose audio is captured) asks this module.
 use std::sync::atomic::{AtomicU8, Ordering};
 
-/// True in this fork: it has no release channel of its own, so upstream's self-update (update.rs) would replace it
-/// with the Spotify-only build. Updates are off in this build whatever vi_radio.toml says.
-pub const FORK_BUILD: bool = true;
-
 const SPOTIFY: u8 = 0;
 const APPLE_MUSIC: u8 = 1;
 static CURRENT: AtomicU8 = AtomicU8::new(SPOTIFY);

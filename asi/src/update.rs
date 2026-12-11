@@ -73,6 +73,15 @@ fn opted_out(toml: &str) -> bool {
     })
 }
 
+/// `auto_update = true` (any spacing, `#` comments) in `vi_radio.toml`. In this fork updates are opt-in: upstream's latest
+/// release is the Spotify-only build and would replace this one.
+fn opted_in(toml: &str) -> bool {
+    toml.lines().any(|l| {
+        let l: String = l.split('#').next().unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect();
+        l.eq_ignore_ascii_case("auto_update=true")
+    })
+}
+
 /// `(major, minor, patch)` of `1.2.3` or `v1.2.3`.
 fn parse_version(s: &str) -> Option<(u64, u64, u64)> {
     let mut it = s.trim().trim_start_matches('v').split('.').map(|p| p.parse::<u64>().ok());
@@ -255,8 +264,9 @@ fn run() {
     let (dir, me) = (crate::our_dir(), crate::our_path());
     confirm(&dir, &me, VERSION);
     let st = State::load(&dir);
-    if crate::player::FORK_BUILD || opted_out(&std::fs::read_to_string(dir.join("vi_radio.toml")).unwrap_or_default()) {
-        log("update: self-update is off in this build (or auto_update = false in vi_radio.toml); not checking");
+    let toml = std::fs::read_to_string(dir.join("vi_radio.toml")).unwrap_or_default();
+    if !opted_in(&toml) || opted_out(&toml) {
+        log("update: self-update is off (this fork updates only with auto_update = true in vi_radio.toml); not checking");
         return;
     }
     match check_and_apply(&dir, &me, VERSION, st.skip.as_deref()) {
@@ -492,6 +502,10 @@ mod tests {
         assert!(opted_out("AUTO_UPDATE = FALSE"));
         assert!(!opted_out("auto_update = true\n"));
         assert!(!opted_out("# auto_update = false\n"));
+        assert!(opted_in("  Auto_Update=TRUE # on\n"));
+        assert!(!opted_in(""));
+        assert!(!opted_in("# auto_update = true\n"));
+        assert!(!opted_in("auto_update = false\n"));
         assert!(!opted_out(""));
     }
 
